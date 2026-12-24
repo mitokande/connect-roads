@@ -1,0 +1,146 @@
+{
+ "back": {
+  "blossom": {
+   "foot": "#599F3D",
+   "horizon": 0.31,
+   "seam": "#A5BBFC"
+  },
+  "canyon": {
+   "foot": "#DB633E",
+   "horizon": 0.315,
+   "seam": "#FD825D"
+  },
+  "castle": {
+   "foot": "#589B37",
+   "horizon": 0.325,
+   "seam": "#2B7EF7"
+  },
+  "classic": {
+   "foot": "#77B858",
+   "horizon": 0.31,
+   "seam": "#6BC9FE"
+  },
+  "ember": {
+   "foot": "#3B2429",
+   "horizon": 0.325,
+   "seam": "#82355D"
+  },
+  "frost": {
+   "foot": "#AAD0F9",
+   "horizon": 0.32,
+   "seam": "#ADDAFD"
+  },
+  "harbour": {
+   "foot": "#72A13E",
+   "horizon": 0.305,
+   "seam": "#3EAAFD"
+  },
+  "isles": {
+   "foot": "#28900A",
+   "horizon": 0.315,
+   "seam": "#23C2FD"
+  },
+  "lantern": {
+   "foot": "#01395B",
+   "horizon": 0.31,
+   "seam": "#0F1373"
+  },
+  "market": {
+   "foot": "#92B83C",
+   "horizon": 0.31,
+   "seam": "#68C6FD"
+  },
+  "meadow": {
+   "foot": "#75AD48",
+   "horizon": 0.32,
+   "seam": "#6BCEFE"
+  },
+  "metropolis": {
+   "foot": "#5FA83E",
+   "horizon": 0.31,
+   "seam": "#5DC0FD"
+  },
+  "orchard": {
+   "foot": "#7B950A",
+   "horizon": 0.31,
+   "seam": "#88CFFC"
+  },
+  "pass": {
+   "foot": "#62A14B",
+   "horizon": 0.32,
+   "seam": "#26A6FD"
+  },
+  "riverside": {
+   "foot": "#6DAC43",
+   "horizon": 0.31,
+   "seam": "#59C4FD"
+  },
+  "summit": {
+   "foot": "#BEB7F3",
+   "horizon": 0.32,
+   "seam": "#7E9CFD"
+  },
+  "village": {
+   "foot": "#5FA448",
+   "horizon": 0.31,
+   "seam": "#83D3FE"
+  }
+ },
+ "backTall": 1.7768,
+ "car": 1.688,
+ "props": {
+  "appletree": 0.949,
+  "barrow": 1.359,
+  "bench": 1.368,
+  "bucket": 1.33,
+  "bush": 1.189,
+  "cairn": 0.968,
+  "canyonrock": 1.308,
+  "cherry": 1.08,
+  "crates": 1.317,
+  "fence": 1.884,
+  "flags": 1.377,
+  "hydrant": 0.897,
+  "lanternpost": 1.042,
+  "lanterns": 1.064,
+  "lava": 1.404,
+  "palm": 0.997,
+  "parasol": 1.019,
+  "picket": 2.019,
+  "pine": 1.013,
+  "postbox": 1.122,
+  "railing": 0.952,
+  "reeds": 1.179,
+  "saguaro": 0.846,
+  "sheep": 1.612,
+  "signpost": 1.266,
+  "snowman": 0.869,
+  "snowpine": 1.09,
+  "stall": 1.154,
+  "stonelantern": 1.125,
+  "sunflowers": 1.135,
+  "torches": 0.894,
+  "tower": 0.651,
+  "vent": 1.083,
+  "wall": 1.266
+ },
+ "sky": {
+  "balloonBlue": 0.738,
+  "balloonRed": 0.738,
+  "cloudBig": 1.495,
+  "cloudBigWarm": 1.495,
+  "cloudSmall": 1.75,
+  "cloudSmallWarm": 1.75,
+  "cloudWide": 2.386,
+  "cloudWideWarm": 2.386,
+  "dragon": 1.579,
+  "eagle": 1.329,
+  "glider": 1.005,
+  "gondola": 0.805,
+  "kiteBlue": 0.81,
+  "kitePink": 0.81,
+  "lantern": 0.871,
+  "moon": 0.939,
+  "plane": 2.519
+ }
+}

@@ -234,9 +234,3 @@ export function solve(
 export function countSolutions(input: SolverInput, limit = 2, budget?: number): SolveResult {
   return solve(input, limit, budget);
 }
-
-/** The first solution, or null when there is none (or the budget ran out). */
-export function findSolution(input: SolverInput, budget?: number): Piece[][] | null {
-  const res = solve(input, 1, budget);
-  return res.exhausted || res.count > 0 ? res.solution : null;
-}

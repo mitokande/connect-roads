@@ -1,13 +1,13 @@
 // Rules of play, as pure functions over a puzzle plus the player's marks.
-// The hook in `src/state/useGame.ts` owns *when* these are called; this module
-// owns what is legal, so the whole rulebook is testable without a renderer.
+// The reducer in `play.ts` owns *when* these are called; this module owns what is
+// legal, so the whole rulebook is testable without a renderer.
 //
 // A board is played in two phases:
 //
 //   **Deduce** — every cell is marked either "there is road here" (✓, placed by
-//   double tap) or "there is none" (✕, single tap or a swipe). ✓ is the
-//   committing move and is checked against the solution — a wrong one is
-//   refused and costs a heart. ✕ is only a note: it is never checked, so
+//   double tap, or by a drag stretched out of a ✓) or "there is none" (✕, single
+//   tap or a swipe). ✓ is the committing move and is checked against the solution
+//   — a wrong one is refused and costs a heart. ✕ is only a note: it is never checked, so
 //   sweeping a finished row costs nothing and a wrong ✕ just sits there being
 //   wrong. That asymmetry is the whole feel of the mode — you may scribble
 //   freely, but you may not *claim* freely.
@@ -23,18 +23,16 @@
 // cell has been found, because a partly-deduced board often already has an
 // obvious stretch of road in it and making the player hold that in their head
 // until the end is busywork. `connectStep` only ever accepts a claimed cell, and
-// a claim is checked, so early road are as safe as late ones — the phase flip
+// a claim is checked, so early road is as safe as late road — the phase flip
 // marks when the *last* road becomes drawable, not when the first one does.
 
 import {
   adjacent,
   bit,
   dirBetween,
-  hasDir,
   isFogged,
   isScenery,
   key,
-  otherDir,
   same,
   type Coord,
   type Piece,
@@ -169,6 +167,10 @@ export function lineSettled(puzzle: Puzzle, marks: Marks, index: number, column:
   return found >= (column ? puzzle.cols[index] : puzzle.rows[index]);
 }
 
+/** Does a full line run through this square? Then a ✕ on it is the board's own, and true. */
+export const onSettledLine = (puzzle: Puzzle, marks: Marks, { r, c }: Coord): boolean =>
+  lineSettled(puzzle, marks, r, false) || lineSettled(puzzle, marks, c, true);
+
 /** Total road cells in the solution. */
 export const roadTotal = (puzzle: Puzzle): number => puzzle.path.length;
 
@@ -252,10 +254,10 @@ export function connectStep(
  * deduction mark.
  *
  * This is what lets both gestures live on the same grid at the same time: road
- * are paid out *from the end of the road*, so no cell ever has to guess which of
+ * is paid out *from the end of the road*, so no cell ever has to guess which of
  * the two the finger meant. A claimed cell off the road stays on the deduction
- * side, where a tap on it does nothing: a claim is permanent (see `TAP` in
- * `useGame`).
+ * side: a tap on it does nothing, since a claim is permanent (see `TAP` in
+ * `play.ts`), and a drag from it stretches the works (`stretchStep`).
  */
 export function grabsRoad(puzzle: Puzzle, route: Coord[], target: Coord): boolean {
   if (route.length === 0) return same(target, { r: puzzle.entry.r, c: puzzle.entry.c });
@@ -346,18 +348,8 @@ export function paveStep(
   target: Coord,
 ): PaveStep | null {
   const head = route[route.length - 1];
-  if (!head || same(head, target)) return null;
-
-  const dr = Math.sign(target.r - head.r);
-  const dc = Math.sign(target.c - head.c);
-  const cands: Coord[] = [];
-  if (Math.abs(target.r - head.r) >= Math.abs(target.c - head.c)) {
-    if (dr) cands.push({ r: head.r + dr, c: head.c });
-    if (dc) cands.push({ r: head.r, c: head.c + dc });
-  } else {
-    if (dc) cands.push({ r: head.r, c: head.c + dc });
-    if (dr) cands.push({ r: head.r + dr, c: head.c });
-  }
+  if (!head) return null;
+  const cands = towards(head, target);
 
   for (const cand of cands) {
     const next = connectStep(puzzle, marks, route, cand);
@@ -370,6 +362,72 @@ export function paveStep(
     // the geometry forbids anyway is refused for free, without a heart.
     const asIf = withMark(marks, puzzle.size, cand.r, cand.c, MARK_ROAD);
     if (connectStep(puzzle, asIf, route, cand)) return { kind: "claim", cell: cand };
+  }
+  return null;
+}
+
+/**
+ * The squares one step from `from` towards `target`, the leg with further to go
+ * first: the two ways a drag that has landed diagonally could be walked as an L.
+ * Empty when `from` is the target.
+ */
+function towards(from: Coord, target: Coord): Coord[] {
+  const dr = Math.sign(target.r - from.r);
+  const dc = Math.sign(target.c - from.c);
+  const down = dr ? { r: from.r + dr, c: from.c } : null;
+  const across = dc ? { r: from.r, c: from.c + dc } : null;
+  const order =
+    Math.abs(target.r - from.r) >= Math.abs(target.c - from.c) ? [down, across] : [across, down];
+  return order.filter((c): c is Coord => c !== null);
+}
+
+/** What the next step of works stretched towards a dragged-at cell would be. */
+export type StretchStep =
+  /** Onto a square already claimed: free, it only moves the works' end along. */
+  | { kind: "move"; cell: Coord }
+  /** Onto a square nothing is known about — a claim. */
+  | { kind: "claim"; cell: Coord };
+
+/**
+ * One step of road works stretched out of a claim towards `target`, or null if
+ * they can't go that way.
+ *
+ * The road could always claim as it was pushed (`paveStep`), but only from its
+ * own end, and the road has to start at the entry — so a run the player could see
+ * from a claim in the middle of the board still had to be double-tapped square by
+ * square, or held in their head until the road arrived. Now a drag that starts on
+ * a claim stretches the works out of it, and every new square it reaches is a
+ * claim: the same bet as a double tap, checked the same way, a heart if it is
+ * wrong. It has to be, for the reason the road's push is: a stretch that were
+ * merely refused would be a free probe for "is there road here".
+ *
+ * It is the road's push with the road taken out — a claim says *where* road goes
+ * and nothing about how it turns, so no shape is policed here, only the marks.
+ * It walks the same L a step at a time, so the works stay one unbroken run however
+ * fast the finger moves, and a fast flick can't drop claims about the board in
+ * squares the finger only skipped over. A claimed square (or a printed piece) is
+ * known, so stepping onto one is free and always preferred; only when there is
+ * none does the stretch push into the unknown.
+ *
+ * Only what is drawn turns it away, as with the road (`isUnknown`): a ✕, the
+ * player's or a full line's, and scenery. And once every road square is claimed
+ * it claims nothing, for the road's reason — there is nothing left to bet on.
+ */
+export function stretchStep(
+  puzzle: Puzzle,
+  marks: Marks,
+  from: Coord,
+  target: Coord,
+): StretchStep | null {
+  const cands = towards(from, target).filter(
+    (c) => c.r >= 0 && c.c >= 0 && c.r < puzzle.size && c.c < puzzle.size,
+  );
+  for (const cell of cands) {
+    if (markAt(marks, puzzle.size, cell.r, cell.c) === MARK_ROAD) return { kind: "move", cell };
+  }
+  if (deductionComplete(puzzle, marks)) return null;
+  for (const cell of cands) {
+    if (isUnknown(puzzle, marks, cell.r, cell.c)) return { kind: "claim", cell };
   }
   return null;
 }
@@ -485,13 +543,8 @@ export function hintCell(puzzle: Puzzle, marks: Marks): Coord | null {
   return best;
 }
 
-/** Does this fixed piece open onto the given edge? Used by the border arrows. */
-export const pieceOpens = (p: Piece, d: 0 | 1 | 2 | 3): boolean => hasDir(p, d);
-
 /** The single direction a stub points, or null if the mask isn't a stub. */
 export function stubDir(mask: number): 0 | 1 | 2 | 3 | null {
   if (mask !== 1 && mask !== 2 && mask !== 4 && mask !== 8) return null;
   return (mask === 1 ? 0 : mask === 2 ? 1 : mask === 4 ? 2 : 3) as 0 | 1 | 2 | 3;
 }
-
-export { otherDir };

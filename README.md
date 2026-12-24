@@ -11,7 +11,7 @@ road — not which ones. That's the whole puzzle.
 **Deduce** — work out *where* the road runs:
 
 - **Double tap** a square to claim it carries road. A wrong claim is refused and
-  costs a heart, so claim what you can prove.
+  costs a heart, so claim what you can prove. The same square never costs two.
 - **Single tap** to cross a square out, or **swipe** to cross out a run of them.
   Crosses are free notes — never checked, never penalised.
 - A clue turns **green** when you've found all its road, and the rest of that
@@ -48,13 +48,15 @@ Three hearts per board, and the hearts you finish with become the level's stars.
 Stars open new paint jobs for your convoy in the **garage** (tap the star count on
 the home screen), and every region builds its own town round your roads — fields
 in the meadows, rooftops in the city — which stays on the map as you clear it.
-Run out and your marks stay on the board — the answer is never shown — so you can
+Run out of hearts and your marks stay on the board — the answer is never shown — so you can
 read back where it went wrong before trying again.
 
-150 levels across seven regions of a road trip — Meadow Lane (4×4) up to
-Metropolis (8×8), then up into the mountains: **Mountain Pass**, where rocks,
-pines and lakes are printed on the board and hold no road, and **Cloud Summit**,
-where fog hides some of the numbers. Every board has exactly one solution.
+600 levels across sixteen regions of a road trip — Meadow Lane (4×4) up to
+Metropolis (8×8), then into the mountains: **Mountain Pass**, where rocks, pines and
+lakes are printed on the board and hold no road, and **Cloud Summit**, where fog
+hides some of the numbers. A second road trip of nine more regions, from Harbour Bay
+to Castle Hill, mixes the two in new measures. Every board has exactly one solution,
+and every one can be reasoned out from its numbers.
 
 ## Running it
 
@@ -65,26 +67,30 @@ npm start          # then press a / i, or scan the QR code with Expo Go
 
 | Command | What it does |
 | --- | --- |
-| `npm test` | Headless tests over the whole puzzle core and all 150 levels |
+| `npm test` | Headless tests over the whole puzzle core and all 600 levels |
 | `npm run typecheck` | `tsc --noEmit` |
-| `npm run levels:build` | Regenerate the baked level bank (~30s) |
+| `npm run levels:build` | Regenerate the baked level bank (~8 min, changes existing levels) |
 | `npm run daily:build` | Regenerate the baked daily bank (~2 min) |
 | `npm run sfx:build` | Re-synthesise the sound effects and music loop into `assets/sfx/` |
-| `npm run art:build` | Re-draw the icon, adaptive icon, splash and favicon into `assets/images/` |
+| `npm run art:build` | Re-draw the icon, adaptive icon, splash, favicon and Play feature graphic |
+| `python3 scripts/paint/cut.py` | Re-cut the in-game art from the painted masters into `assets/art/` |
 | `npm run android` / `npm run ios` / `npm run web` | Platform targets |
 
 ## How it's put together
 
 The puzzle core (`src/game/`) is pure TypeScript with no React in it — a seeded
-generator, an exhaustive solver that proves each board has a single solution, and
-the rules of play. That's what lets `npm test` play thousands of boards to
-completion in a couple of seconds without a renderer.
+generator, an exhaustive solver that proves each board has a single solution, a rule
+engine that proves a person could work it out, and the game itself as a reducer
+(`play.ts`). That's what lets `npm test` play thousands of boards without a renderer.
+`src/state/` wires it to storage, sound and vibration; `src/components/` draws it.
 
 Every sound is synthesised rather than sourced: `scripts/buildSounds.ts` is a
 small oscillator-and-envelope synth (wood blocks and marimba) that bakes the
 effects and a seamless 20-second music loop, the same on every machine. The store
-art is generated the same way, as SVG rasterised by `scripts/buildArt.ts`, and
-the type is Fredoka (via `@expo-google-fonts/fredoka`, SIL Open Font Licence).
+art is generated the same way, as SVG rasterised by `scripts/buildArt.ts`. The towns,
+landscapes, cars and icons are paintings, made with an image model from the briefs in
+`scripts/paint/` and kept in `assets/source/paint/`; `cut.py` cuts them into the small
+images the game ships. The type is Fredoka (via `@expo-google-fonts/fredoka`, SIL Open Font Licence).
 
 Levels are deterministic in a 32-bit seed derived from the level number, and are
 baked into a bank at build time so opening a board is a string parse rather than

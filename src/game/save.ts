@@ -12,6 +12,10 @@
 // first three's answers written on it. The one way to fresh hearts is still the
 // one there always was — start the board again, with nothing on it.
 //
+// **So are the squares those hearts bought.** A refused claim proves its square
+// empty, and the same square can't be paid for twice (see `proven` in `play.ts`)
+// — which has to stay true after the board has been put down and picked up.
+//
 // **So is the revive.** A lost board can be brought back once, for a video, and
 // the save remembers that it was: otherwise leaving and coming back would wipe
 // the slate, and a second loss on the same board would buy a second revive.
@@ -48,6 +52,8 @@ export type BoardProgress = {
   hintsUsed: number;
   /** Times this board has been brought back from a loss. */
   revived: number;
+  /** Squares a refused claim has proved empty, as `r * size + c`. */
+  refused: readonly number[];
 };
 
 /** A board in progress, in the form it is stored. */
@@ -62,6 +68,8 @@ export type SavedBoard = {
   hintsUsed: number;
   /** Missing from saves written before the revive existed; read as none. */
   revived?: number;
+  /** Missing from saves written before refusals were remembered; read as none. */
+  refused?: number[];
 };
 
 export type RestoredBoard = Omit<BoardProgress, "puzzle">;
@@ -75,6 +83,7 @@ export function saveBoard(board: BoardProgress): SavedBoard {
     hearts: board.hearts,
     hintsUsed: board.hintsUsed,
     revived: board.revived,
+    refused: [...board.refused],
   };
 }
 
@@ -85,9 +94,8 @@ export function saveBoard(board: BoardProgress): SavedBoard {
  * empty grid: a line a terminal already fills is crossed out before anyone
  * touches it, and those crosses are nobody's work.
  *
- * Hearts count on their own: a refused claim writes a ✕, but the player can rub
- * that ✕ out again, and a board that looks untouched with a heart gone is still
- * one that must not come back with three.
+ * Hearts count on their own, whatever the marks say: a board with a heart gone
+ * must never come back with three.
  */
 export function worthKeeping(board: BoardProgress, maxHearts: number): boolean {
   const opening = openingMarks(board.puzzle);
@@ -143,5 +151,10 @@ export function restoreBoard(
   const hintsUsed =
     Number.isInteger(saved.hintsUsed) && saved.hintsUsed > 0 ? saved.hintsUsed : 0;
   const revived = Number.isInteger(saved.revived) && saved.revived! > 0 ? saved.revived! : 0;
-  return { marks, route, hearts, hintsUsed, revived };
+  // Only squares the save itself shows crossed out, and only ones that really are
+  // empty: a refusal is a fact, and a damaged save may not invent one.
+  const refused = (Array.isArray(saved.refused) ? saved.refused : []).filter(
+    (i) => marks[i] === MARK_BLOCKED && !isRoadCell(puzzle, Math.floor(i / n), i % n),
+  );
+  return { marks, route, hearts, hintsUsed, revived, refused };
 }

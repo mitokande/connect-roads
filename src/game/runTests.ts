@@ -7,7 +7,9 @@
 //       trusting the generator's own verdict;
 //   (b) the clues, the piece grid and the path all describe the same board;
 //   (c) generation is fast enough to run on a phone while a screen fades in;
-//   (d) the play rules accept the solution and refuse everything else.
+//   (d) the play rules accept the solution and refuse everything else;
+//   (e) a board survives anything a finger can do to it (`tests/play.ts`), and a
+//       player's progress anything a stored file can say (`tests/progress.ts`).
 
 import {
   connectComplete,
@@ -31,6 +33,7 @@ import {
   routePieces,
   rowFound,
   shownPiece,
+  stretchStep,
   stubDir,
   roadTotal,
   replayRoute,
@@ -52,7 +55,6 @@ import {
   type Tier,
 } from "./deduce";
 import {
-  fixedMap,
   generateGraded,
   generatePuzzle,
   solverInput,
@@ -67,7 +69,6 @@ import {
   bandFor,
   bandIndex,
   bandLevels,
-  GRACE_LEVELS,
   HARD_TIER_FROM,
   LEVEL_COUNT,
   levelSeed,
@@ -122,19 +123,15 @@ import {
   type Coord,
   type Puzzle,
 } from "./types";
+import { check, tally } from "./tests/harness";
+import { testLessons } from "./tests/lesson";
+import { testPlay } from "./tests/play";
+import { testProgress } from "./tests/progress";
 
-let failures = 0;
-let checks = 0;
 /** Pushes into the unknown that would have been wrong — the drag's own risk. */
 let wrongPushes = 0;
-
-function check(cond: boolean, msg: string) {
-  checks++;
-  if (!cond) {
-    failures++;
-    console.error("  FAIL:", msg);
-  }
-}
+/** The same for works stretched out of a claim. */
+let wrongStretches = 0;
 
 /** Every structural invariant a finished puzzle must satisfy. */
 function auditPuzzle(p: Puzzle, label: string) {
@@ -475,6 +472,98 @@ function auditPlay(p: Puzzle, label: string) {
     }
   }
 
+  // --- Works stretched out of a claim --------------------------------------
+  // A drag from any claim stretches road works on, and every new square it
+  // reaches is a claim. Like the road's push it must be offered on every unknown
+  // square next to one — empty or not, or the drag is a free probe — and turned
+  // away only by what is drawn: a ✕, scenery, the edge of the board.
+  {
+    const mid = p.path[Math.floor(p.path.length / 2)];
+    const held = withMark(initialMarks(p), p.size, mid.r, mid.c, MARK_ROAD);
+    check(!deductionComplete(p, held), `${label}: the stretch board is still unfinished`);
+    for (const d of DIRS) {
+      const cand = { r: mid.r + DR[d], c: mid.c + DC[d] };
+      const step = stretchStep(p, held, mid, cand);
+      const inside = cand.r >= 0 && cand.c >= 0 && cand.r < p.size && cand.c < p.size;
+      if (!inside) {
+        check(step === null, `${label}: works never stretch off the board`);
+        continue;
+      }
+      const m = markAt(held, p.size, cand.r, cand.c);
+      if (m === MARK_ROAD) {
+        check(step?.kind === "move" && same(step.cell, cand), `${label}: works cross a claim for free`);
+      } else if (isScenery(p, cand.r, cand.c)) {
+        check(step === null, `${label}: works turn away from scenery`);
+      } else {
+        check(
+          step?.kind === "claim" && same(step.cell, cand),
+          `${label}: every unknown square beside a claim is offered as a claim`,
+        );
+        if (p.solution[cand.r][cand.c] === EMPTY) wrongStretches++;
+        const crossed = withMark(held, p.size, cand.r, cand.c, MARK_BLOCKED);
+        check(stretchStep(p, crossed, mid, cand) === null, `${label}: a ✕ turns the works away`);
+      }
+    }
+
+    // A fast drag lands diagonally: the works still go one square at a time, and
+    // a claimed square on the way wins over an unknown one.
+    const diag = { r: mid.r + (mid.r + 1 < p.size ? 1 : -1), c: mid.c + (mid.c + 1 < p.size ? 1 : -1) };
+    const down = { r: diag.r, c: mid.c };
+    const across = { r: mid.r, c: diag.c };
+    if (!isScenery(p, down.r, down.c) && !isScenery(p, across.r, across.c)) {
+      const open = withMark(withMark(held, p.size, down.r, down.c, MARK_NONE), p.size, across.r, across.c, MARK_NONE);
+      const first = stretchStep(p, open, mid, diag);
+      check(
+        first?.kind === "claim" && same(first.cell, down),
+        `${label}: a diagonal stretch takes the rows first, one square at a time`,
+      );
+      const via = stretchStep(p, withMark(open, p.size, across.r, across.c, MARK_ROAD), mid, diag);
+      check(
+        via?.kind === "move" && same(via.cell, across),
+        `${label}: a diagonal stretch goes by the claimed square`,
+      );
+    }
+
+    // Walked to every corner the way the reducer walks it, the works stay one
+    // unbroken run, claim only road, and stop at the first wrong square.
+    for (const target of [
+      { r: 0, c: 0 },
+      { r: 0, c: p.size - 1 },
+      { r: p.size - 1, c: 0 },
+      { r: p.size - 1, c: p.size - 1 },
+    ]) {
+      let walk = held;
+      let end = mid;
+      let ok = true;
+      for (let guard = 0; ; guard++) {
+        if (guard > 2 * p.size) {
+          ok = false;
+          break;
+        }
+        const step = stretchStep(p, walk, end, target);
+        if (!step) break;
+        if (Math.abs(step.cell.r - end.r) + Math.abs(step.cell.c - end.c) !== 1) ok = false;
+        if (step.kind === "claim") {
+          if (!isRoadCell(p, step.cell.r, step.cell.c)) break;
+          walk = sweepSettled(p, withMark(walk, p.size, step.cell.r, step.cell.c, MARK_ROAD));
+        }
+        end = step.cell;
+      }
+      check(ok, `${label}: works stretched to a corner go square by square and stop`);
+    }
+
+    // Once every road square is claimed there is nothing left to bet on.
+    let all = openingMarks(p);
+    for (const { r, c } of p.path) all = withMark(all, p.size, r, c, MARK_ROAD);
+    all = sweepSettled(p, all);
+    for (const cell of p.path) {
+      for (const d of DIRS) {
+        const step = stretchStep(p, all, cell, { r: cell.r + DR[d], c: cell.c + DC[d] });
+        check(step === null || step.kind === "move", `${label}: a settled board's works claim nothing`);
+      }
+    }
+  }
+
   // --- Connecting ----------------------------------------------------------
   let route: Coord[] = [];
   for (const cell of p.path) {
@@ -652,7 +741,7 @@ function auditSave(p: Puzzle, other: Puzzle, label: string) {
   const put = (s: string, i: number, m: number) => s.slice(0, i) + String(m) + s.slice(i + 1);
 
   check(
-    !worthKeeping({ puzzle: p, marks: openingMarks(p), route: [], hearts: MAX, hintsUsed: 0, revived: 0 }, MAX),
+    !worthKeeping({ puzzle: p, marks: openingMarks(p), route: [], hearts: MAX, hintsUsed: 0, revived: 0, refused: [] }, MAX),
     `${label}: an untouched board is not worth saving, lines it opens full included`,
   );
 
@@ -679,7 +768,7 @@ function auditSave(p: Puzzle, other: Puzzle, label: string) {
     if (!next) break;
     route = next;
   }
-  const board = { puzzle: p, marks, route, hearts: MAX - 1, hintsUsed: 1, revived: 1 };
+  const board = { puzzle: p, marks, route, hearts: MAX - 1, hintsUsed: 1, revived: 1, refused: [empty.r * p.size + empty.c] };
   check(worthKeeping(board, MAX), `${label}: a half-played board is worth saving`);
 
   // Through JSON, as AsyncStorage will carry it.
@@ -696,11 +785,18 @@ function auditSave(p: Puzzle, other: Puzzle, label: string) {
     check(back.hintsUsed === 1, `${label}: the hints spent come back`);
     check(back.revived === 1, `${label}: a spent revive comes back spent — leaving is no second one`);
   }
-  const { revived: _, ...older } = stored;
-  check(restoreBoard(p, older, MAX)?.revived === 0, `${label}: a save from before the revive reads as none spent`);
+  const at = empty.r * p.size + empty.c;
+  check(back?.refused.join() === `${at}`, `${label}: a square already paid for comes back paid for`);
+  const { revived: _, refused: __, ...older } = stored;
+  const early = restoreBoard(p, older, MAX);
+  check(early?.revived === 0 && early.refused.length === 0, `${label}: a save from before either reads as none spent`);
+  const road = p.path[1].r * p.size + p.path[1].c;
+  check(
+    restoreBoard(p, { ...stored, refused: [road, -1, 999] }, MAX)?.refused.length === 0,
+    `${label}: a save can't invent a refusal`,
+  );
 
   check(restoreBoard(other, stored, MAX) === null, `${label}: a save for another board is refused`);
-  const at = empty.r * p.size + empty.c;
   check(
     restoreBoard(p, { ...stored, marks: put(stored.marks, at, MARK_ROAD) }, MAX) === null,
     `${label}: a save claiming an empty square is refused — a ✓ is always true`,
@@ -738,7 +834,7 @@ function auditSave(p: Puzzle, other: Puzzle, label: string) {
   for (const { r, c } of p.path) all = withMark(all, p.size, r, c, MARK_ROAD);
   const finished = restoreBoard(
     p,
-    saveBoard({ puzzle: p, marks: all, route: p.path, hearts: MAX, hintsUsed: 0, revived: 0 }),
+    saveBoard({ puzzle: p, marks: all, route: p.path, hearts: MAX, hintsUsed: 0, revived: 0, refused: [] }),
     MAX,
   );
   check(
@@ -819,7 +915,7 @@ console.log("Connect Roads — core tests\n");
   const hex = /^#[0-9A-Fa-f]{6}$/;
   for (const band of BANDS) {
     const look = LOOKS[band.region];
-    const colours = [look.skyTop, look.skyLow, look.hillFar, look.hillMid, look.hillNear, look.haze, look.cloud, ...look.lawn, ...look.wood];
+    const colours = [look.sun, ...look.lawn, ...look.wood];
     check(colours.every((c) => hex.test(c)), `${band.region}: every colour in its look is a colour`);
     const green = look.lawn.every((c) => {
       const v = parseInt(c.slice(1), 16);
@@ -1067,8 +1163,7 @@ console.log("Connect Roads — core tests\n");
     try {
       puzzle = puzzleForLevel(level);
     } catch (err) {
-      failures++;
-      console.error(`  FAIL: level ${level} did not generate — ${(err as Error).message}`);
+      check(false, `level ${level} did not generate — ${(err as Error).message}`);
       continue;
     }
     const ms = performance.now() - t0;
@@ -1446,11 +1541,22 @@ function teaches(t: Technique, lesson: Lesson, p: Puzzle, marks: Marks, name: st
   check(totalStars({ 1: 3, 2: 2, 7: 1 }) === 6, "stars are summed across the ladder");
 }
 
+// --- 9. What a win pays, and what is kept --------------------------------------
+testProgress();
+
+// --- 10. The board as fingers play it -------------------------------------------
+testPlay();
+
+// --- 11. The lessons as fingers play them ------------------------------------------
+testLessons();
+
 // The drag has to be able to be wrong: if no board ever offered a push into a
 // square that turned out to be empty, the gesture would be telling the player
 // where the road is instead of asking them.
 check(wrongPushes > 0, `some pushes into the unknown are wrong (got ${wrongPushes})`);
+check(wrongStretches > 0, `some stretches into the unknown are wrong (got ${wrongStretches})`);
 
+const { checks, failures } = tally();
 console.log(
   `\n${checks - failures}/${checks} checks passed` + (failures ? ` — ${failures} FAILED` : " ✓"),
 );
