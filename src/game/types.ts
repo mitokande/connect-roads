@@ -50,11 +50,7 @@ export const SE = piece(S, E); // 6
 export const SW = piece(S, W); // 12
 export const NW = piece(N, W); // 9
 
-export const PIECES: Piece[] = [VERT, HORZ, NE, SE, SW, NW];
-
 export const hasDir = (p: Piece, d: Dir): boolean => (p & bit(d)) !== 0;
-
-export const isCurve = (p: Piece): boolean => p !== VERT && p !== HORZ && p !== EMPTY;
 
 /** The two directions of a piece, in N/E/S/W order. */
 export function dirsOf(p: Piece): Dir[] {
@@ -134,8 +130,5 @@ export const isFogged = (p: Puzzle, column: boolean, index: number): boolean =>
 
 export const isScenery = (p: Puzzle, r: number, c: number): boolean =>
   !!p.scenery && p.scenery.some((s) => s.r === r && s.c === c);
-
-/** What the player has asserted about a cell during the deduction phase. */
-export type Mark = "none" | "road" | "blocked";
 
 export const key = (r: number, c: number): number => r * 100 + c;

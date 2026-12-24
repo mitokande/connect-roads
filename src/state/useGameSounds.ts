@@ -22,11 +22,11 @@
 import { useLayoutEffect, useRef } from "react";
 
 import { blockedTotal, foundTotal } from "../game/board";
+import type { GameState } from "../game/play";
 import { sound } from "../sound";
-import type { GameState } from "./useGame";
 
 /** Anything shaped like a board in play — a level, or a tutorial lesson. */
-type Board = Pick<
+export type Audible = Pick<
   GameState,
   "level" | "marks" | "route" | "hintsUsed" | "shake" | "phase" | "riding" | "celebrate" | "failed" | "revived"
 >;
@@ -45,7 +45,7 @@ type Snapshot = {
   revived: number;
 };
 
-const snapshot = (game: Board): Snapshot => ({
+const snapshot = (game: Audible): Snapshot => ({
   level: game.level,
   found: foundTotal(game.marks),
   blocked: blockedTotal(game.marks),
@@ -59,7 +59,7 @@ const snapshot = (game: Board): Snapshot => ({
   revived: game.revived,
 });
 
-export function useGameSounds(game: Board) {
+export function useGameSounds(game: Audible) {
   const was = useRef<Snapshot | null>(null);
 
   useLayoutEffect(() => {

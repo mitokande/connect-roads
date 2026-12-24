@@ -45,12 +45,30 @@ is busywork. The phase flip therefore marks when the *last* road becomes
 drawable, not the first.
 
 **Pushing the road into an unknown square claims it** (`paveStep` returns
-`{kind: "claim"}` and the `PAVE` action commits it). That is the second half
+`{kind: "claim"}` and the `DRAG` action commits it). That is the second half
 folded into the first: the same finger that lays road also states where road
 goes, so an obvious run can be drawn in one motion instead of double-tapping
 four squares and then tracing them. It costs exactly what a double tap costs —
 `refuse` is shared — and it has to, because a push that were merely *refused*
 would be a free oracle for "is there road here", and the deduction is the game.
+
+**Works stretch from any claim, too** (`stretchStep`, the same `DRAG` with a claim
+in hand). The road can only be pushed from its own end, and the road starts at
+the entry — so a run the player could see from a claim in the middle of the board
+still had to be double-tapped square by square. Now a drag that starts on a claim
+(or a printed piece) off the road stretches the road works out of it, and every
+new square it reaches is a claim, `refuse` and all. It is the road's push with the
+road taken out: a claim says *where* road goes and nothing about how it turns, so
+no shape is policed, only the marks — free across claimed squares, a claim into an
+unknown one, turned away by a ✕, scenery and the frame and by nothing else (the
+oracle rule again). It walks the same L a square at a time, so the works stay one
+unbroken run however fast the finger goes, and a wrong claim ends the drag
+(`grip: null`) exactly as a wrong push ends the road's. Two things guard the
+square a player prods at most: a tap on a claim still does nothing, and the works
+only stretch once the finger has travelled `STRETCH_SLOP` of a square, so a prod
+that wobbles over an edge claims nothing. The end of the works is reducer state
+(`grip`, see Input) rather than the responder's: a step may claim, and only the
+reducer knows how far a walk got.
 
 **Only a ✕ turns the road away for free** (`isUnknown`) — the player's own,
 their note respected, or a full line's, which the board writes (see "A full line
@@ -77,8 +95,9 @@ find" — the game's own phase flip.
 
 Both gestures live on the same grid at the same time, so a touch has to belong
 to one of them. `grabsRoad` decides: a touch on the drawn road — or on the entry,
-before there is one — pays out road, and everything else marks a square. Since
-a road is only ever extended from its own end, no square is ever ambiguous.
+before there is one — pays out road, a touch on any other claim stretches works
+out of it, and everything else marks a square. Since a road is only ever
+extended from its own end, no square is ever ambiguous.
 
 **A printed piece is immutable.** The two terminals and the uniqueness reveals
 are facts the board hands over at the start, and the road passing over one must
@@ -104,8 +123,12 @@ are true, so every road square must have been found to draw it.
 
 Double-tapping a square with no road is **refused and costs a heart** — the
 square is crossed out instead (it *is* now known to be empty, and charging a
-heart for nothing would be worse than the mistake; it also can't be re-claimed
-for a second heart). Crossing out is **free and never checked**: it is
+heart for nothing would be worse than the mistake). **One mistake, one heart:** a
+✕ the board itself stands behind — a refused square's, or the rest of a full line —
+can be neither rubbed out nor claimed again (`proven` in `play.ts`), and the save
+remembers which squares were paid for (`refused`). That was always the intent and
+for a long time wasn't the code: tapping six times on one wrong square was three
+double taps, and lost the board. Crossing out is **free and never checked**: it is
 note-taking, and charging for it would make the core move feel like a gamble.
 The commonest cross of all — the rest of a full line — the board writes itself.
 
@@ -114,7 +137,7 @@ board is always true**, so the road can trust the claimed set completely and
 `connectStep` only has to police adjacency and the printed pieces. That is also
 what makes drawing road mid-deduction sound rather than a way to cheat.
 
-**And a claim is permanent.** A tap on a ✓ does nothing (`TAP` in `useGame`). It
+**And a claim is permanent.** A tap on a ✓ does nothing (`TAP` in `play.ts`). It
 used to take the claim back, which could only ever lose something — a square
 already proved, and the road standing on it, cut off at that cell. A tap is the
 most careless touch there is, and a claimed square is exactly where a player
@@ -127,7 +150,7 @@ only interesting question is "where did I go wrong", and a wiped grid answers it
 with nothing.
 
 **A loss never shows the answer.** It used to: the solution was drawn dimmed
-underneath the player's own marks (`ghosts` in `useGame`). That was the puzzle
+underneath the player's own marks (`ghosts`, long gone). That was the puzzle
 giving away the one thing it exists to withhold, and it made losing *profitable* —
 the cheapest route through a hard board was to spend three hearts on purpose, read
 the route off the grid, and press **Try again**. Nothing else in the game reveals a
@@ -142,7 +165,7 @@ deal a fresh board every time, so the map button, the back gesture, a phone call
 or the app being swept away each threw the whole board away. Now every
 unfinished board is kept per level (`tracks.boards.v1`, apart from progress) and
 opening the level again picks it up. `src/game/save.ts` says what a save is;
-`useGame` says when.
+`useSavedBoards` says when.
 
 - **The hearts go with it.** A save that restored the marks but not the hearts
   would make leaving a free refill — three more guesses on a board already
@@ -162,6 +185,12 @@ Because leaving is now free, **the restart button asks first** (`RestartConfirm`
 whenever there is anything on the board to lose. It is the one button left that
 destroys work, and it sits under the thumb next to the hint; the safe answer,
 *Keep going*, is the big one.
+
+**A win is banked when the road is finished, not when the convoy has driven it.** The
+drive is a few seconds long, and a player who left during it — the back button, a
+call — used to lose the level they had just won, the board already cleared and
+nothing recorded. The stars and the next level are written the moment `phase` turns
+`won`; the ride and the confetti are only the celebration.
 
 ### Hints say why
 
@@ -198,8 +227,10 @@ what follows, and from what (`src/game/hint.ts`).
 
 The rings are orange — the palette's "next thing to do" — and never the head's
 white: half the squares a hint rings are empty, and "a hint is about this square"
-must never read as "the road goes here". The banner's box is tall enough for its
-usual two lines, so a one-line hint coming and going never jogs the board.
+must never read as "the road goes here". The banner's box (`bannerBox`)
+is held open for two lines at the size the phone sets type, and the few hints too long
+for that are set a size or two smaller (`typeFor`), so a hint coming and going never
+moves the board.
 
 ### A full line crosses itself out
 
@@ -224,9 +255,9 @@ designed out rather than accepted:
   the count is printed — and it always sits under a green sign.
 - **Drawn, so no oracle.** Those squares turn the road away for free only because
   a ✕ is drawn there, derived from what the player can see.
-- **It can't be rubbed out.** A tap takes a full line's ✕ off and the sweep puts it
-  straight back, like a tap on a ✓: a mark that can only be true has nothing to
-  gain from coming off.
+- **It can't be rubbed out.** A tap on a full line's ✕ does nothing, like a tap on a
+  ✓: a mark that can only be true has nothing to gain from coming off. A double tap
+  on one costs nothing either, since the board has already said the square is empty.
 - **Fog and scenery are left alone.** A fogged line is never swept — that would
   give its hidden count away — and no mark lands on scenery.
 
@@ -249,12 +280,12 @@ enforced — the notes stay wrong until the player says otherwise — but it cat
 a bad assumption before ten more moves get built on it. It is a *shape*, not just
 a colour: settled and over-crossed used to be a green disc and a red disc, the one
 pair the commonest colour blindness can't separate, so the warning is the road's
-own red-rimmed triangle (`WarningSign` in `Board.tsx`).
+own red-rimmed triangle (`WarningSign` in `ClueSign.tsx`).
 
 ## Layout
 
 ```
-App.tsx                     screens + overlays, no game logic
+App.tsx                     which screen is up, what is laid over it; no game logic
 src/game/                   pure, headless, no React — the whole rulebook
   types.ts                  directions, pieces as bitmasks, Puzzle
   solver.ts                 exhaustive path search; the *shape* uniqueness referee
@@ -266,34 +297,60 @@ src/game/                   pure, headless, no React — the whole rulebook
   daily.ts                  the daily road: day numbering, the week's recipes, the streak
   dailyData.ts              GENERATED — the baked daily bank (52 weeks)
   levels.ts                 the ladder: level → size, seed, puzzle
-  tutorial.ts               the tutorial's lessons, and the technique courses
-  board.ts                  rules of play (marks, clue tallies, route legality)
-  garage.ts                 the convoy's paint jobs and the stars that open them
+  board.ts                  what is legal (marks, clue tallies, route legality)
+  play.ts                   the board being played: GameState, the actions, `reduce`
   save.ts                   a board in progress: what is kept, and what is refused
-  runTests.ts               npm test
-src/state/useGame.ts        board reducer + AsyncStorage progress and unfinished boards
-src/state/useGameSounds.ts  what the board sounds like, derived from what changed
-src/components/             Board, Cell, RoadPiece, CarRide, screens, overlays
-  Scenery.tsx               sky, sun or moon, weather, the region's skyline, hills — every backdrop
-  Diorama.tsx               the home screen's looping mini-board with traffic
-  Town.tsx                  the town that grows round the road, region by region
-  GarageOverlay.tsx         the paint jobs, opened from the home screen's star count
-  TutorialScreen.tsx        the hand-guided tutorial and courses, gated through the real reducer
-  GuideHand.tsx             the animated finger that demonstrates each gesture
-  Logo.tsx / Display.tsx    the wordmark, and outlined display type
+  progress.ts               the player's record: levels, stars, hints, reading it back
+  garage.ts                 the convoy's paint jobs and the stars that open them
+  tutorial.ts               the tutorial's lessons, and the technique courses, as data
+  lesson.ts                 a lesson being played: `reduce` behind the tutorial's gate
+  runTests.ts, tests/       npm test
+src/state/                  the hooks that wire the core to a phone
+  useGame.ts                one board and one player: the reducer, saving, paying out a win
+  useProgress.ts            progress in AsyncStorage
+  useSavedBoards.ts         unfinished boards in AsyncStorage: when they are written
+  useBoardFeel.ts           shake, vibration and sound for a board, game or lesson
+  useGameSounds.ts          what the board sounds like, derived from what changed
+  useSwitches.ts            the stored switches → vibration, sound, music
+src/hooks/                  back button, today's date, the room on screen, rewarded video
+src/motion.ts               the shared animations, and reduced motion
+src/components/
+  ui/                       Text, Button, Chip, Display, Logo, ErrorBoundary
+    Card.tsx                ModalCard (a panel), SignCard (its body), Sheet (a low card over a board)
+    Sign, Paper, Meter      a title on a road sign, plain matt paper, a bar that slides
+    ToySwitch               the picture of a switch; the row it sits in is what is pressed
+    Picture, Icon, Shade    a painted image, a painted icon, the light laid over a flat colour
+  board/                    the board and everything on it
+    Board.tsx               layers the board together; which way works may reach
+    useBoardTouch.ts        fingers → taps, claims, swipes, grabs
+    roadGeometry.ts         the road's one centreline, and measuring along it
+    RoadPiece, Cell, ClueSign, Ends, Rings, LitRoad, Lawn, Tray, TrayTrim
+    Car.tsx, CarRide.tsx    one car, and the convoy that drives the finished road
+  scenery/                  Scenery, SkyLife, WeatherLayer, Foreground — every backdrop
+    town.tsx                the town that grows round the road, region by region
+    Diorama.tsx             the home screen's looping mini-board with traffic
+  screens/                  Splash, Home, Levels, Game, Tutorial
+  game/                     the board screen's parts: hearts, banner, welcome, win
+  map/                      the level list's regions and stops
+  overlays/                 settings, help, garage, and the three sheets over a board
+  tutorial/                 the guiding hand, and the cards that end a course
 src/haptics.ts              vibration, one switch
 src/debug.ts                testing tools (open every level), dev builds only
 src/ads.ts                  rewarded video (revive, hint); skipped with the reward paid in Expo Go and on the web
 src/sound.ts                sound effects and the music loop, one switch each
+src/art.ts                  GENERATED — the painted art, by name, for the components to read
 src/theme.ts                palette, fonts, regions and their looks; colour is assigned by function
 assets/sfx/                 GENERATED — the baked sounds and music
 assets/images/              GENERATED — icon, adaptive icon (+ monochrome), splash, favicon
-assets/source/              the two painted masters: the icon, the Play feature graphic's landscape
+assets/art/                 GENERATED — the painted art the game ships, cut from the masters
+assets/source/              the painted masters: the icon, the Play feature graphic's landscape,
+                            and paint/ — the sheets and landscapes assets/art is cut from
 store/                      store listing art: feature graphic, captioned screenshots, and store/tools
 scripts/buildLevels.ts      npm run levels:build
 scripts/buildDaily.ts       npm run daily:build
 scripts/buildSounds.ts      npm run sfx:build
 scripts/buildArt.ts         npm run art:build
+scripts/paint/              the in-game art: briefs.py, paint.py (asks), cut.py (bakes)
 ```
 
 `src/game` never imports React. That is what lets `runTests.ts` play thousands
@@ -429,21 +486,46 @@ ever a proxy for.
 ## Rendering
 
 **The look is a toy-town diorama.** The board is a patch of mown lawn in a
-wooden tray, set in a landscape of sky and hills (`Scenery`), and everything
-drawn on it is something you could build in that tray. The lawn is one SVG layer
-under the cells (`Lawn` in `Board.tsx`): two greens in a checker, so the grid
-reads without a single grid line, plus a scatter of *shapeless* darker clumps. Grass
-blades were tried and removed twice — on a board of ticks, crosses and chevrons a
-V read as a tick and a three-bladed tuft as an arrow. Type is Fredoka throughout
+wooden tray, set in a painted landscape (`Scenery`), and everything on it is
+something you could build in that tray. Type is Fredoka throughout
 (`font` in `theme.ts`, loaded behind the native splash); custom fonts carry their
 weight in the family name, so nothing sets `fontWeight`.
 
-`RoadPiece.tsx` derives all ten drawings (6 pieces + 4 stubs) from one geometry:
+**What carries the puzzle is drawn; what surrounds it is painted.** The road, the
+lawn, the tray, the clues and every mark are SVG and plain views: they have to meet
+edge to edge at any cell size, take any region's colours, and say exactly one thing.
+The towns, the landscapes, the props, the sky, the cars and the icons are paintings
+(`assets/art`, read through `src/art.ts`; see "The paintings"). The line is worth
+keeping: a painted road tile would blur at 8×8 and seam at every join, and a drawn
+barn never stopped looking like a diagram of one.
+
+**There is one sun, and it is top left.** The two halves read as one picture because
+they are lit alike: the cutter casts every painted thing's shadow down and to the
+right, the road and the claims throw theirs the same way (`RoadShadow`,
+`shadeOnLawn`), the tray's bevels and the clues' domes are bright on that side, and
+the sun itself hangs there. The light on anything flat — the lawn, a button, a stop
+on the map — is one of the soft greys in `SHADE_ART` laid over it (`ui/Shade`), so it
+is the same light on every colour and nothing needs a gradient of its own.
+
+The lawn (`Lawn.tsx`) is two greens in a checker, so the grid reads without a single
+grid line, under one sheet of mown texture and the shade the frame casts on it. The
+texture is even on purpose: its first cut had soft blotches the size of a square, and
+on a 4×4 they fought the checker, which is what squares are counted by. Grass blades
+were tried and removed twice — on a board of ticks, crosses and chevrons a V read as
+a tick and a three-bladed tuft as an arrow.
+
+The tray (`Tray.tsx`) is planks with a bevel, a little grain and mitred corners, and
+the clues sit on two **rails** of the same wood (`ClueRail`). They used to float in the
+sky beside the board, where a cloud drifting behind a paper disc took its edge away.
+
+`RoadPiece.tsx` derives all ten drawings (6 pieces + 4 stubs) from one geometry
+(`roadGeometry.ts`):
 a curve is a quarter circle centred on the corner with **radius half a cell**, so
 its ends land exactly on the edge midpoints and therefore exactly on the
 neighbouring piece's ends. Everything else is that centreline offset sideways —
-kerb stones as a wider stroke under the tarmac, the white edge lines at
-±`EDGE_OFF`, shrubs at ±`BUSH_OFF`, the yellow dashes as the centreline itself.
+kerb stones as a wider stroke under the tarmac, the joints between them as dashes in
+that stroke, the white edge lines at ±`EDGE_OFF`, the yellow dashes as the centreline
+itself.
 On a curve an offset is a concentric arc (wider outside the bend, tighter inside)
 whose ends **slide along their edge** by `k = 1 − 2r/s`, which is what makes two
 neighbouring pieces meet line-to-line and kerb-to-kerb with no seam. The SVG sweep
@@ -451,9 +533,9 @@ flag is the sign of a cross product, not a lookup table. Caps are butt, never
 round: a rounded end bulges past the cell edge and prints a lip where two pieces
 meet.
 
-Shrubs are planted only above `BUSH_MIN_PX`. On an 8×8 the cells are small
-enough that shrubbery turns into smudges, and the road is the thing the player is
-trying to read.
+Shrubs used to be planted along the kerb. The lawn has texture now and the town is
+painted, and the shrubs were the one thing left crowding the road, so they went: the
+road is what the player is trying to read.
 
 A claimed square is **road works**: a square of fresh tarmac inset from the cell,
 taped off in yellow and black, with a neck of the same works reaching out of each
@@ -497,10 +579,10 @@ kerb with no tape (tidy, but it read as finished road, not works), red-and-white
 barrier tape (red is the hearts' and the mistakes'), and a dug-earth edge (too
 quiet to read as works at 8×8).
 
-The square where the next road goes is tinted and ringed by `HeadRing`, which
-breathes — the only thing on an untouched board that moves, so the eye goes there
-first. Clues
-are round signs above and beside the tray: paper, green when settled — and a
+The square where the next road goes is lit (`LitSquare`, on the lawn *under* the road,
+so it never washes out a printed piece) and ringed by `HeadRing`, which breathes —
+the only thing on an untouched board that moves, so the eye goes there first. Clues
+are round signs on the tray's rails: paper, green when settled — and a
 red-rimmed warning triangle when over-crossed, sized to take back exactly the
 gutter the disc leaves spare, so nothing shifts when a clue flips.
 
@@ -526,14 +608,18 @@ file instead of concertina-ing. The drive runs past 1 to `end = 1 + gap·(CARS�
 so the last car reaches the end of the line; the ones already finished clamp at
 the departure point, which is off the board and clipped away. The duration is
 scaled by `end` too — the extra stretch is time the tail spends leaving, not the
-leader driving faster to cover it. They are painted from `theme.fleet`: five of
-one colour reads as a copy-paste, five colours read as traffic.
+leader driving faster to cover it. One white car is painted, and tinted a layer at a
+time — body, roof, then the glass and lamps over them (`Car.tsx`) — so every paint job
+in the garage is that one car. The convoy's come from `theme.fleet`: five of one
+colour reads as a copy-paste, five colours read as traffic.
 
 The two ends say what they are with no instruction: a chequered **start line**
 painted across the tarmac where the road enters, and the **chequered flag** on
 the square where it leaves. The line is flat on the road, so the printed piece
 under it stays readable; it takes its width from `ROAD_W` so it can't drift from
-the lane it is painted on, and it goes once the car is away.
+the lane it is painted on, and it goes once the car is away. The flag stands up, so it
+is planted in whichever corner its road leaves free — outside a bend, beside a
+straight (`FinishFlag`) — and covers as little of the printed piece as it can.
 
 **The win is built around the board, not over it.** The finished route is *lit*,
 and lit **to the road's own shape**: `LitRoad` traces `roadRun` — the very
@@ -561,7 +647,7 @@ diagonally across the tray. The grid still states the whole answer — road wher
 the road is, town everywhere else — it just says it the way the game would like to
 be remembered.
 
-**Each region builds its own town** (`TOWNS` in `Town.tsx`). The regions used to
+**Each region builds its own town** (`TOWNS` in `scenery/town.tsx`). The regions used to
 be a name and a colour on the map, and every won board grew the same four things,
 so "Metropolis" looked exactly like "Meadow Lane" at the one moment it mattered.
 Now the meadows are fields, barns, hay and sheep; the village cottages, gardens
@@ -573,44 +659,85 @@ Orchard Hills; adobe houses, cacti and mesas in Sunset Canyon; palms, tiki huts 
 lagoons on the Palm Isles; chalets, snowmen and an ice rink in Frost Valley;
 lantern-strung houses and lamplit squares in Lantern Town; stone houses, lava rocks
 and hot springs on Ember Ridge; cherry trees, teahouses and koi in Blossom Valley;
-turrets, a keep and a hedge maze on Castle Hill. Every piece is a toy seen from above in
-the tray's own hand (offset shadow, a lit and a shaded half, outlines at a third
-of the ink), so a barn and a tower sit on the same lawn without either looking
-pasted in. A market stall drawn as a pitched canopy in four triangles read as a
-bow tie at board size, and is a striped awning instead. A few are side-on for the
-same reason — from above a lighthouse is a dartboard and a mesa a cushion — and
-nothing is dark grey with a pale ridge, which at 8×8 reads as tarmac. Printed
+turrets, a keep and a hedge maze on Castle Hill. Every piece is painted
+from the same three-quarter view, by one hand and under one light, so a barn and a
+tower sit on the same lawn without either looking pasted in; the view is what lets a
+lighthouse be a lighthouse, where straight from above it was a dartboard. Nothing is
+dark grey with a pale ridge, which at 8×8 reads as tarmac. Printed
 scenery follows the region too (`sceneryKind`): cacti and mesas in the canyon,
 palms and lagoons on the isles, snowy pines and ice in the frost. Only wild things,
-never a building, and the mountains draw exactly as they did.
+never a building.
 
-**Each region brings its own world** (`LOOKS` in `theme.ts`, drawn by `Scenery`).
-A region used to change nothing on screen but the header plate, so from level 1 to
-the last the board sat under the same sky. Now a region sets the sky's two colours,
-a sun or a moon, the three hills (or a sea on the horizon), a skyline on the far
-ridge — windmills, a church spire, market gables, a many-arched bridge, towers,
-snowy peaks, a sea of cloud, a lighthouse, orchard rows, mesas, islands, lanterns
-strung between poles, a volcano, a pagoda, a castle — and the weather: clouds,
-snow, falling leaves, petals, rising embers or stars. The skyline is side-on and in
-the haze, because it is far away; the board is the one thing close and seen from
-above.
+**Each region brings its own world** (`BACK_ART`, and `LOOKS` in `theme.ts`, drawn by
+`Scenery`). A region used to change nothing on screen but the header plate, so from
+level 1 to the last the board sat under the same sky. Now each has a landscape of its
+own — windmills, a church spire, market gables, a many-arched bridge, towers, snowy
+peaks, a sea of cloud, a lighthouse, orchard rows, mesas, islands, lanterns strung
+between houses, a volcano, a pagoda, a castle — with a sun or a moon over it and its
+weather: clouds, snow, falling leaves, petals, rising embers or stars. The skyline is
+side-on and in the haze, because it is far away; the board is the one thing close and
+seen from above.
+
+**The painting is hung by its horizon.** Every screen wants the land to start
+somewhere else — high behind the home screen's diorama, low under the board — and a
+phone and an iPad are different shapes. So the painting is as wide as the screen and
+hung where the screen asks for its horizon, and the sky above and the land below carry
+on in the colours it ends in (`seam`, `foot`, read off it by the cutter). Nothing is
+stretched and no screen needs a picture of its own.
 
 The parts are picked for where they show. On a phone the board fills the width and
 hides most of the ridge, so what the eye meets in play is the sky above the board,
-the hills under the tools — and the tray and lawn, which a region sets as well
+the land under the tools — and the tray and lawn, which a region sets as well
 (`Look.wood`, `Look.lawn`; on the board, the map's fields and the home screen's
 diorama): a blue-painted tray at the harbour, birch in the snow, red lacquer under
 the lanterns, charred wood on the volcano, stone at the castle. **The lawn only
 moves along the greens** — drier in the canyon, cooler in the frost, lusher on the
 isles — because it is the ground the ✕ and its green shadow, the road and the works
-tape were all tuned against; sand and snow go in the hills instead, and `npm test`
+tape were all tuned against; sand and snow go in the landscape instead, and `npm test`
 holds every lawn to green-before-red-or-blue. The home screen wears the region the
-player has got to, which is where the trip shows; the map, the splash and the
-tutorial keep the classic sky, because their titles sit straight on it.
+player has got to, which is where the trip shows; the tutorial stands in the meadows,
+where the first board is waiting; the map and the splash keep the classic landscape,
+since one runs through every region and the other comes before any.
 
-Weather is flat views on native-driver loops — a dozen falling rounded rectangles,
-not SVG — and `Scenery` is memoised on its props, since the game screen re-renders
+The clouds are painted; what falls or rises is flat views on native-driver loops — a
+dozen rounded rectangles, not SVG — and `Scenery` is memoised on its props, since the game screen re-renders
 on every step of road and the sky has no reason to go with it.
+
+**In play a region was mostly a sky colour**, because the board stands in front
+of the far ridge, which is where all of the above is drawn. So the region is also
+drawn in the three places the board screen does leave showing:
+
+- **The sky above the board** (`SkyLife`, given a band of the screen through
+  `Scenery`'s `life`): a flock over the meadows, a striped balloon over the
+  village and the market, gulls by the river and the harbour, a plane towing a
+  banner over the city, an eagle over the pass and the canyon, a paraglider at
+  the summit, a cable car across Frost Valley, paper lanterns rising over Lantern
+  Town, bats at Ember Ridge, kites in Blossom Valley, a small dragon over Castle
+  Hill. One or two things at a time, slow, native-driver only — and none where the
+  height is all spoken for (`SKY_AIR`: a short phone, a tablet on its side), where a
+  balloon was a sliver between two chips. Where there is room, some of it is kept
+  above the banner for them (`SKY_ROOM`).
+- **The near corners** (`Foreground`, `Scenery`'s `foreground`): side-on props on the
+  nearest ground either side of the tools, and behind the home screen's play card — a fence and
+  a sheep, a picket fence and a post-box, crates and a stall, a lamp by the canal,
+  a hydrant and a bench, pines and a signpost, prayer flags and a cairn, a bucket
+  and a beach umbrella, an apple tree and a wheelbarrow, a saguaro, a palm and
+  tiki torches, a snowman, lantern posts, lava rocks and a steam vent, a cherry
+  tree and a stone lantern, a castle wall at each side. All still: the sky carries
+  the motion, and nothing stands in the middle third, where the buttons are.
+- **The tray's corners** (`TrayTrim`, on the board and the home diorama): daisies,
+  roses, brass and steel corner caps, rope knots, rocks, snow, a lifebuoy, apples,
+  silver conchos, hibiscus, icicles, hanging lanterns, glowing coals, cherry
+  blossom, a turret on each corner. A corner is the one part of the tray that is
+  always free — half a cell from the nearest terminal and the nearest clue at
+  every size — so a trim sits on the corner's curve, about a frame wide, and
+  takes no touches.
+
+**Arriving is marked.** The first board of a region opens on its name in the
+banner's slot (`RegionWelcome`, "Welcome to Harbour Bay", with its size and
+tag), for a few seconds or until the first move. Only on a fresh board, and
+placed absolutely like the win's title, so it cannot move the board. The road
+trip used to cross into a new region in play without a word.
 
 **The hearts become the stars.** The three heart slots in the HUD are the score:
 on a win the hearts still standing turn into stars one at a time, each with its
@@ -638,8 +765,11 @@ own name, colour, lawn and tray (`REGIONS`, `LOOKS` in `theme.ts`), and the leve
 are stops along one serpentine road through it, opening scrolled to wherever the
 car is. Six hundred stops are too many to draw at once, so the map is a `FlatList`
 of regions that draws only those near the screen; a region's height is a sum of
-fixed parts (the sign has a fixed height for exactly this), so the list can open on
-the car's region without drawing everything above it.
+fixed parts (the view and the sign have fixed heights for exactly this), so the list
+can open on the car's region without drawing everything above it. Each region opens on
+a strip of its own landscape, so what is ahead can be seen from here; one not reached
+yet lies under mist — a pale sheet over an opaque field, because drawing the whole
+field see-through let the page's hills show between its stops.
 
 **The map keeps the towns the player built.** Each cleared stop puts a piece of
 its region's town on the lawn — beside the road on the way to the next stop, or
@@ -650,7 +780,67 @@ above reached for the same patch of lawn between them. A region starts as bare
 lawn and fills in as it is played, so the map shows how far the player has come
 and how well, without another number on it.
 
-**Store art is baked too, and the icon is the one painted thing.**
+**Things are painted, actions are glyphs** (`ui/Icon`). A heart, a star, a hint, the
+map, a day on the calendar are things in this world, and they are painted like the rest
+of it. Going back, trying again, playing, closing are something the player does, and
+those stay Ionicons in the ink of the text — so a row of controls reads as controls,
+and what catches the eye is what the game counts and gives. The squares-found chip
+shows a claim, drawn by the board's own `ClaimGlyph`: it counts exactly those.
+
+### The interface
+
+**A title is a road sign** (`ui/Sign`): a coloured plate with a white line inside its
+edge. The level's plate, a region on the map, "Road Trip", the top of every panel and
+the card that ends a course are all the one sign, in the region's colour where there is
+one. It is the interface's only loud part. Everything else is matt paper under the same
+top-left light, so that on a screen full of painted things the panels stay the quiet
+bit you read.
+
+- **A panel closes at its corner** (`ModalCard`): a ✕ on the edge, or a tap outside.
+  There used to be a Close button under each, below whatever had to be scrolled past.
+  The paper fades at whichever end has more to scroll to.
+- **A setting is its whole row**, not the little switch at the end of it, and the reset
+  asks in place, inside the same panel.
+- **Help shows rather than describes**: a real board played part-way by `reduce`, and
+  the board's own `ClueSign`s for what a count can say.
+- **The garage has one goal at a time**: the convoy wearing the paint that is picked,
+  then the next one to earn and how far off it is, then the lot.
+- **Progress is counted where it moves.** The play card counts the region (16/30), not
+  the 600, where a win moved the bar by nothing. On the board the bar is in the chip
+  with the squares found, and the banner only ever speaks.
+- **A lost board stays in view.** `FailOverlay` is a low sheet with one row of buttons,
+  because the player's own marks are the evidence of where it went wrong.
+- **The map's header floats** and the list runs on under it. Stops not reached yet show
+  their number, not a padlock (forty padlocks say one thing forty times), and once the
+  car is off the screen a button offers the way back to it.
+- **Badges are ink.** Red is the hearts' and the mistakes', and a stock of five hints is
+  neither.
+
+### The paintings
+
+Some hundred and fifty separate things have to look like one box of toys, and what
+makes them is where they come from: every brief in `scripts/paint/briefs.py` hands the
+painter the icon or the feature graphic's landscape as its reference and asks for the
+same hand.
+
+- **`paint.py` asks, `cut.py` bakes.** A painting can't be rebuilt the way the levels
+  and the sounds are — ask twice and you get two pictures — so the masters are kept
+  (`assets/source/paint/`, WebP) and only painted over by name, through Codex's image
+  tool. `cut.py` turns them into what ships, needs nothing online, and gives the same
+  files every time.
+- **Nine to a sheet.** Objects come out of one painting lit alike and at one scale, and
+  the cutter finds them by the clear space between them — which is why a sheet that
+  comes back with haze in its empty parts is painted again.
+- **The cutter casts the shadows.** The briefs ask for none, so they all fall one way
+  and at one strength, thin under things that lie flat (`FLAT`).
+- **Small.** Sprites are 256-colour PNGs and landscapes JPGs, about 4.5MB in all.
+  `src/art.ts` is written with them, so a name the art doesn't have is a type error.
+  `theme.ts` must never import it: the headless tests read the theme, and Node can't
+  `require` a PNG.
+- **Look at them at the size they are seen.** The paraglider's red helmet over a blue
+  suit was a pilot on the sheet and Mario in the sky, so the cutter paints it yellow.
+
+**Store art is baked too.**
 `npm run art:build` (`scripts/buildArt.ts`, rasterised with resvg) writes the
 icon, the Android adaptive icon and its monochrome layer, the splash mark, the
 favicon and Google Play's feature graphic.
@@ -672,16 +862,36 @@ favicon and Google Play's feature graphic.
   the words, a second logo seen for one second per launch.
 - **Store screenshots are real play.** `store/tools/capture.mjs` drives the web
   build in a headless browser along each board's own solution, and
-  `store/tools/compose.py` frames the captures under captions at the sizes the
-  stores ask for (iPhone 6.9", iPad 13", Play phone). Neither tool is a
+  `store/tools/compose.py` frames the captures on their own region's landscape, under
+  captions, at the sizes the stores ask for (iPhone 6.9", iPad 13", Play phone). Neither tool is a
   dependency of the app; the header of each says how to run it.
 
 **A tablet gets a column, not a stretched phone.** The home screen is a centred
 column (wider on a big iPad) whose diorama is fitted to the height that is left —
 an iPad on its side is wide and short, so it gets the three-row loop — and the
-low cards (`sheet` in `theme.ts`) stop at about a phone's width. The board grows
+low cards (`Sheet` in `ui/Card.tsx`) stop at about a phone's width. The board grows
 to 640 on a tablet: capped at a phone's 470, an 8×8 sat in the middle of an iPad
 with squares no bigger than on the phone.
+
+**A small phone gets the same page, closed up.** Every layout is sized from
+`useRoom` — the app's frame less the notch and the home indicator — never from the
+window's height, which counts the insets on one platform and not on another. What
+covers the screen rather than sitting on it — `Scenery`, the dimming behind a sheet, the
+confetti — reaches back out over the insets, or the notch gets a flat band of its own and
+the confetti waits its turn in plain sight. Under
+`SHORT` the board screen swaps its spacing for a snug set (`ROOMY` / `SNUG` in
+`GameScreen`) and the board takes what is left, so nothing overlaps at 320×568; the
+home screen fits its diorama to the height over, like a tablet's; and under
+360 wide (`narrow`) buttons give up padding before words.
+
+**Type grows only so far, and motion can be turned off.** All text goes through
+`ui/Text`, which caps the system's font scale at 1.2: the board screen is one page
+that can't scroll, and past that the banner pushes the board off it. Numbers drawn
+*on* something — a clue, a stop, a badge — don't scale at all. The shared
+animations live in `src/motion.ts`, which holds the decorative ones still — clouds,
+weather, the bobbing logo, confetti — when the phone asks for reduced motion; what
+tells the player something (the hand, the light on the road, the convoy) still moves. Icon buttons have a required `label`, so none can
+be added that a screen reader can't name.
 
 ## Input
 
@@ -693,8 +903,8 @@ origin as `pageX − locationX`, so later move events resolve to a cell with no
 `measure` call and no dependence on where the board sits on screen.
 
 Because road and marks share the grid throughout, the grant routes the touch
-before it does anything with it: `grabsRoad` first (road gesture), deduction
-otherwise. The entry cell is lit from the first frame — the glow means "the next
+before it does anything with it: `gripAt` says whether the finger takes hold of the
+road, of works, or of nothing, in which case it marks squares. The entry cell is lit from the first frame — the glow means "the next
 road goes here" everywhere else in the game, and here it is also the only
 advertisement that the drag is available yet.
 
@@ -707,12 +917,15 @@ taking a cross back is invisible by comparison.
 step at a time along an L. Every step still goes through `connectStep`, so
 nothing illegal can be drawn however fast the finger moves.
 
-That walk lives in the reducer (the `PAVE` action) rather than in the responder,
-because a step may now *claim* — and a claim reads the solution and spends a
-heart, which is state the component has no business deciding. The responder says
-only "the finger is over this cell"; the reducer decides how far the road gets
-and what it costs. A push that costs a heart also ends the stroke: the road can
-claim as it goes, and one careless flick should not be able to spend all three.
+That walk lives in the reducer rather than in the responder, because a step may
+now *claim* — and a claim reads the solution and spends a heart, which is state the
+component has no business deciding. The responder says only what the finger did:
+`GRAB` a cell, `DRAG` to a cell, `RELEASE`. **What it has hold of is `state.grip`** —
+the road, or works and the square they have reached — so the reducer decides how
+far a drag gets and what it costs. A refusal lets go (`grip: null` in `refuse`), and
+that is what makes one careless flick cost one heart: touches arrive faster than
+renders, and while the hold lived in the component, a drag could go on pushing from
+a board that had already refused it. A `grip` is a gesture, never saved.
 
 Props reach the responder through a `live` ref refreshed each render — the
 responder is created once and would otherwise capture the first render's props.
@@ -729,13 +942,13 @@ player moves and comes back when they pause. The order is the order the ideas ar
 needed: the goal (drag start → flag, and the car ride as the payoff), what a number
 counts plus double tap, a full line crossing itself out and the forced claim it
 leaves, a your-turn square, and road that claims as it's pushed. A four-row recap
-card ends it; Settings and Help both replay it.
+card ends it; Settings and Help both replay it ("Play the tutorial") — and over a board they come back to
+that board, exactly as it was left.
 
 The lessons are **data** (`src/game/tutorial.ts`): each step is one line and one
 **goal** the board can check (claim these, cross those, solve, drive). The screen
-runs them through the game's own `reduce` — exported from `useGame` for exactly
-this — so the tutorial can't teach a rule the game doesn't have, and it **gates**
-input to the goal: an off-script move is ignored and answered by the hand
+runs them through the game's own `reduce`, so the tutorial can't teach a rule the game doesn't have, and it **gates**
+input to the goal (`attempt` in `src/game/lesson.ts`): an off-script move is ignored and answered by the hand
 replaying. Two rules are softened there and only there: a wrong claim is refused
 (flash, shake, sound) but keeps the heart, with the line saying what it *would*
 have cost — which is how hearts get taught without taking one; and a road square
@@ -889,7 +1102,8 @@ Hints spend from persisted stock (see "Hints say why" for what one does).
 
 ## Rewarded video
 
-Two things are sold for a short ad, both opt-in and both said on the button:
+Two things are sold for a short ad, both opt-in and both saying so before the press —
+"Watch video" on the button, and what it buys in the line above it:
 **a heart back on a lost board** (`FailOverlay`) and **a hint once the stock is
 empty** (the bulb's badge turns to ▶ and it asks first, `HintOffer`). Nothing
 else in the game shows an ad.
@@ -1074,6 +1288,8 @@ npm run levels:build -- 121 136   rebuild only the bands starting there
 npm run daily:build   regenerate the daily bank (~2 min, changes the days to come)
 npm run sfx:build     re-synthesise every sound and the music loop
 npm run art:build     re-bake the icon, adaptive + monochrome icon, splash, favicon, feature graphic
+python3 scripts/paint/cut.py    re-bake assets/art and src/art.ts from the painted masters
+python3 scripts/paint/paint.py ui2   paint a master again (a new picture; uses Codex)
 npx expo export --platform android   bundle check
 ```
 
@@ -1082,7 +1298,9 @@ path, **no clue is 0**, the path is a genuine self-avoiding walk, pieces face th
 only the terminals leave the grid, the solver finds **exactly one** solution and
 it is the intended one, the bank round-trips through the codec, and the play rules
 accept the solution's own moves while refusing jumps, restarts and unclaimed
-squares. A half-played copy of every board is saved and restored through JSON and
+squares. Works stretched out of a claim are offered every unknown square beside it
+(empty ones included), turned away by a ✕, scenery and the frame, walk square by
+square, and claim nothing once the road is all found. A half-played copy of every board is saved and restored through JSON and
 must come back exactly — hearts included — while a save for another board, one
 claiming an empty square, or one with no hearts left is refused. Every one of the
 364 daily boards is held to the same structural and uniqueness checks, is its
@@ -1118,5 +1336,12 @@ And the assertions this ladder exists for:
   unsolvable at _n−1_, so a bug that quietly folded one tier's reasoning into
   another would show up as a flat ladder rather than passing silently.
 
-~419k checks, about fifteen seconds — most of it proving that each of the 600
+The board is also played as fingers play it (`tests/play.ts`): every board won in one
+stroke and by its corners alone, one heart per stroke and per mistake, a save picked
+up mid-board, and thousands of random strokes that must never leave a false ✓ or an
+illegal road. Every lesson is played through its gate, with a player who does
+everything but what they're told (`tests/lesson.ts`); and the record is paid out,
+reset and read back from damaged storage (`tests/progress.ts`).
+
+~698k checks, about fifteen seconds — most of it proving that each of the 600
 levels and 364 daily boards has exactly one route.

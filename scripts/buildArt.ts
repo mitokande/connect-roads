@@ -44,8 +44,8 @@ const FONT_SEMI = require.resolve("@expo-google-fonts/fredoka/600SemiBold/Fredok
 const FONTS = { fontFiles: [FONT, FONT_SEMI], loadSystemFonts: false, defaultFontFamily: "Fredoka" };
 
 const C = {
-  kerb: "#DAD5C8",
-  asphalt: "#4B5263",
+  kerb: "#EBE2CE",
+  asphalt: "#434A60",
   roadLine: "#FFD23F",
   lawnA: "#8DD05F",
   bush: "#4E9E37",

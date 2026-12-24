@@ -78,11 +78,7 @@ await partial(62, 0.45); await shot("2-deduce");
 // 4 — a hint that says why
 {
   await partial(33, 0.3);
-  const hb = await page.evaluate(() => {
-    const el = [...document.querySelectorAll("div")].find((d) => { const r = d.getBoundingClientRect(); return Math.abs(r.width - 66) < 2 && Math.abs(r.height - 66) < 2 && getComputedStyle(d).backgroundColor === "rgb(255, 200, 61)"; });
-    if (!el) return null; const r = el.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2];
-  });
-  if (hb) { await page.mouse.click(hb[0], hb[1]); await page.waitForTimeout(1500); }
+  await page.getByLabel(/^Hint\./).click(); await page.waitForTimeout(1500);
   await shot("4-hint");
 }
 // 5 — the road trip
